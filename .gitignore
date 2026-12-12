@@ -1,0 +1,32 @@
+# PlatformIO
+.pio/
+.pioenvs/
+.piolibdeps/
+compile_commands.json
+
+# Build artifacts
+*.bin
+*.elf
+*.map
+*.o
+*.d
+
+# IDE & Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# AI / Tooling
+.cline/
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Logs & Temp
+*.log
+*.tmp
+*.bak

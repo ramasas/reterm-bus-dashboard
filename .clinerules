@@ -1,0 +1,29 @@
+# Project: reTerminal E1001 Hong Kong Bus & Lunar Dashboard (`reterm-bus-dashboard`)
+
+## 1. Hardware & Build Environment
+- **Target Device:** Seeed Studio reTerminal E1001 (ESP32-S3, 8MB OPI PSRAM, 7.5" 800x480 monochrome B/W e-ink display).
+- **Framework:** PlatformIO (`framework = arduino`), C++17, LittleFS enabled.
+- **Verification Rule:** After creating or modifying any `.cpp`, `.h`, or `platformio.ini` file, ALWAYS run `pio run` in the terminal to verify the firmware compiles cleanly with zero errors before concluding a task.
+- **Hardware Pinout:** Centralize all SPI display pins (`EPD_CS`, `EPD_DC`, `EPD_RST`, `EPD_BUSY`, `EPD_SCK`, `EPD_MOSI`) and physical button GPIOs (`ADMIN_BTN_PIN`, `REFRESH_BTN_PIN`) inside `src/pin_config.h` with clear comments so they can be adjusted easily.
+
+## 2. Code Architecture (Modular `src/` Layout)
+Keep `src/main.cpp` concise and split responsibilities into dedicated modules:
+- `src/pin_config.h`: Hardware GPIO definitions and display driver instantiation.
+- `src/config_manager.h/.cpp`: NVS `Preferences` storage for Wi-Fi SSID/password, cached calendar year, and up to 5 bus route slots (`operatorCode` ["KMB" or "CTB"], `route`, `stopId`).
+- `src/admin_portal.h/.cpp`: Wi-Fi SoftAP (`E1001_Bus_Setup`) + `WebServer` HTML form triggered when `ADMIN_BTN_PIN` is held LOW on boot or when Wi-Fi credentials are empty.
+- `src/calendar_cache.h/.cpp`: Annual sync and LittleFS offline lookup (`/holidays.txt` and `/lunar.txt`).
+- `src/bus_api.h/.cpp`: HTTPClient + `ArduinoJson` v7 filtered parser for KMB (`https://data.etabus.gov.hk/v1/transport/kmb/eta/{stop_id}/{route}/1`) and Citybus (`https://rt.data.gov.hk/v2/transport/citybus/eta/CTB/{stop_id}/{route}`).
+- `src/display_ui.h/.cpp`: `GxEPD2_BW` + `U8g2_for_Adafruit_GFX` (`u8g2_font_unifont_t_chinese3`) layout rendering Gregorian date, Traditional Chinese Lunar date/holiday name, `[Zzz]` sleep badge, and up to 5 route ETAs.
+
+## 3. Power Management & Deep Sleep Rules
+- **No `loop()` work:** `loop()` must remain empty. Every wake cycle executes in `setup()` and ends with `display.hibernate()`, `WiFi.disconnect(true)`, `WiFi.mode(WIFI_OFF)`, and `esp_deep_sleep_start()`.
+- **RTC Memory:** Store `cachedEtas[5]` and `sleepCycles` in `RTC_DATA_ATTR` so they survive 1-minute deep-sleep intervals.
+- **Commute Schedule:** Active updates run ONLY on non-holiday weekdays (`tm_wday` 1–5 and not in `/holidays.txt`) between **07:00 and 08:59 HKT** (`UTC+8`), or when woken manually via `esp_sleep_enable_ext0_wakeup(REFRESH_BTN_PIN, 0)`.
+- **Alternating API / Local Decrement:** During active commute hours, fetch live API data on manual wake, cold boot, or even `sleepCycles`; on odd `sleepCycles`, decrement `cachedEtas[]` by 1 locally without turning on Wi-Fi.
+- **Outside Commute Hours:** Render the `[Zzz]` sleeping indicator on the e-ink display and set timer wakeup to the next 07:00 HKT (or next midnight check).
+
+## 4. Hong Kong Open Data Caching Rules (Annual Sync)
+- Download calendar datasets ONLY when `currentYear != cachedYear` in NVS `Preferences` (or via a manual sync trigger), then store compact `YYYYMMDD|Text` lines in LittleFS:
+  - `/holidays.txt`: Parsed from `https://www.1823.gov.hk/common/ical/tc.json` (`vcalendar[0].vevent` -> `dtstart[0]` and `summary`).
+  - `/lunar.txt`: Parsed from HKO `nongli_calendar_YYYY.csv` (`D-MMM-YY` normalized to `YYYYMMDD`, mapped to `GanZhi(Zodiac)年 LunarMonthLunarDate`).
+- Daily holiday checks and Lunar date lookups must read from LittleFS with Wi-Fi completely disabled.

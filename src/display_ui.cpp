@@ -1,0 +1,328 @@
+#include "display_ui.h"
+#include "fonts/ui_fonts.h"
+#include "pin_config.h"
+#include <SPI.h>
+#include <esp_heap_caps.h>
+#include <lvgl.h>
+
+DisplayType display(GxEPD2_750_T7(EPD_CS, EPD_DC, EPD_RST, EPD_BUSY));
+
+namespace {
+constexpr int32_t SCREEN_W = 800;
+constexpr int32_t SCREEN_H = 480;
+constexpr int32_t HEADER_H = 70;
+constexpr int32_t BODY_H = SCREEN_H - HEADER_H; // 410
+constexpr int32_t HALF_W = SCREEN_W / 2;         // 400
+
+lv_disp_draw_buf_t g_drawBuf;
+lv_disp_drv_t g_dispDrv;
+lv_disp_t* g_disp = nullptr;
+lv_color_t* g_frameBuf = nullptr;
+
+const char* weekdayZh(int wday) {
+    static const char* kDays[7] = {
+        "星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"
+    };
+    if (wday < 0 || wday > 6) return "星期日";
+    return kDays[wday];
+}
+
+void epdFlushCb(lv_disp_drv_t* drv, const lv_area_t* area, lv_color_t* color_p) {
+    display.setRotation(0);
+    display.setFullWindow();
+    display.firstPage();
+
+    const int32_t areaW = area->x2 - area->x1 + 1;
+    do {
+        display.fillScreen(GxEPD_WHITE);
+        for (int32_t y = area->y1; y <= area->y2; ++y) {
+            const lv_color_t* row = color_p + (y - area->y1) * areaW;
+            for (int32_t x = area->x1; x <= area->x2; ++x) {
+                if (row[x - area->x1].full == 0) {
+                    display.drawPixel(x, y, GxEPD_BLACK);
+                }
+            }
+        }
+    } while (display.nextPage());
+
+    lv_disp_flush_ready(drv);
+}
+
+void resetBoxStyle(lv_obj_t* obj) {
+    lv_obj_remove_style_all(obj);
+    lv_obj_clear_flag(obj, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_radius(obj, 0, 0);
+    lv_obj_set_style_border_width(obj, 0, 0);
+    lv_obj_set_style_pad_all(obj, 0, 0);
+}
+} // namespace
+
+void DisplayUI::begin() {
+    SPI.begin(EPD_SCK, -1, EPD_MOSI, EPD_CS);
+    display.init(115200, true, 2, false);
+
+    if (g_disp != nullptr) {
+        return;
+    }
+
+    lv_init();
+
+    const size_t pixelCount = static_cast<size_t>(SCREEN_W) * static_cast<size_t>(SCREEN_H);
+    const size_t bufBytes = pixelCount * sizeof(lv_color_t);
+    g_frameBuf = static_cast<lv_color_t*>(ps_malloc(bufBytes));
+    if (!g_frameBuf) {
+        g_frameBuf = static_cast<lv_color_t*>(malloc(bufBytes));
+    }
+
+    lv_disp_draw_buf_init(&g_drawBuf, g_frameBuf, nullptr, pixelCount);
+
+    lv_disp_drv_init(&g_dispDrv);
+    g_dispDrv.hor_res = SCREEN_W;
+    g_dispDrv.ver_res = SCREEN_H;
+    g_dispDrv.full_refresh = 1;
+    g_dispDrv.flush_cb = epdFlushCb;
+    g_dispDrv.draw_buf = &g_drawBuf;
+
+    g_disp = lv_disp_drv_register(&g_dispDrv);
+}
+
+void DisplayUI::render(const DisplayData& data) {
+    if (!g_disp || !g_frameBuf) {
+        return;
+    }
+
+    const lv_color_t colBlack = lv_color_black();
+    const lv_color_t colWhite = lv_color_white();
+
+    lv_obj_t* scr = lv_scr_act();
+    lv_obj_clean(scr);
+    resetBoxStyle(scr);
+    lv_obj_set_size(scr, SCREEN_W, SCREEN_H);
+    lv_obj_set_style_bg_color(scr, colWhite, 0);
+    lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
+    lv_obj_set_flex_flow(scr, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(scr, 0, 0);
+
+    // =========================================================================
+    // A. Full-Width Top Header Bar (800 x 70, solid #000000 bg, #FFFFFF text)
+    // =========================================================================
+    lv_obj_t* header = lv_obj_create(scr);
+    resetBoxStyle(header);
+    lv_obj_set_size(header, SCREEN_W, HEADER_H);
+    lv_obj_set_style_bg_color(header, colBlack, 0);
+    lv_obj_set_style_bg_opa(header, LV_OPA_COVER, 0);
+    lv_obj_set_style_pad_left(header, 32, 0);
+    lv_obj_set_style_pad_right(header, 32, 0);
+    lv_obj_set_flex_flow(header, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(header, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+    char ymBuf[24];
+    snprintf(ymBuf, sizeof(ymBuf), "%d年%d月", data.year, data.month);
+
+    lv_obj_t* lblYm = lv_label_create(header);
+    resetBoxStyle(lblYm);
+    lv_obj_set_style_text_font(lblYm, &font_header_32, 0);
+    lv_obj_set_style_text_color(lblYm, colWhite, 0);
+    lv_label_set_text(lblYm, ymBuf);
+
+    lv_obj_t* lblWday = lv_label_create(header);
+    resetBoxStyle(lblWday);
+    lv_obj_set_style_text_font(lblWday, &font_header_32, 0);
+    lv_obj_set_style_text_color(lblWday, colWhite, 0);
+    lv_label_set_text(lblWday, weekdayZh(data.wday));
+
+    // Public Holiday white divider across left half (x = 0..400) at bottom of header
+    if (data.isHoliday) {
+        lv_obj_t* holDiv = lv_obj_create(header);
+        resetBoxStyle(holDiv);
+        lv_obj_add_flag(holDiv, LV_OBJ_FLAG_IGNORE_LAYOUT);
+        lv_obj_set_size(holDiv, HALF_W, 3);
+        lv_obj_set_pos(holDiv, 0, HEADER_H - 3);
+        lv_obj_set_style_bg_color(holDiv, colWhite, 0);
+        lv_obj_set_style_bg_opa(holDiv, LV_OPA_COVER, 0);
+    }
+
+    // =========================================================================
+    // B. Main Body Split (800 x 410, 50/50 horizontal row)
+    // =========================================================================
+    lv_obj_t* body = lv_obj_create(scr);
+    resetBoxStyle(body);
+    lv_obj_set_size(body, SCREEN_W, BODY_H);
+    lv_obj_set_style_bg_color(body, colWhite, 0);
+    lv_obj_set_style_bg_opa(body, LV_OPA_COVER, 0);
+    lv_obj_set_flex_flow(body, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(body, 0, 0);
+
+    // -------------------------------------------------------------------------
+    // Left Half (400 x 410): Date, Holiday/Solar Term & Simplified Lunar Panel
+    // -------------------------------------------------------------------------
+    const lv_color_t leftBg = data.isHoliday ? colBlack : colWhite;
+    const lv_color_t leftFg = data.isHoliday ? colWhite : colBlack;
+
+    lv_obj_t* leftPanel = lv_obj_create(body);
+    resetBoxStyle(leftPanel);
+    lv_obj_set_size(leftPanel, HALF_W, BODY_H);
+    lv_obj_set_style_bg_color(leftPanel, leftBg, 0);
+    lv_obj_set_style_bg_opa(leftPanel, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(leftPanel, colBlack, 0);
+    lv_obj_set_style_border_opa(leftPanel, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(leftPanel, 3, 0);
+    lv_obj_set_style_border_side(leftPanel, LV_BORDER_SIDE_RIGHT, 0);
+    lv_obj_set_style_pad_top(leftPanel, 12, 0);
+    lv_obj_set_style_pad_bottom(leftPanel, 24, 0);
+    lv_obj_set_style_pad_left(leftPanel, 12, 0);
+    lv_obj_set_style_pad_right(leftPanel, 12, 0);
+    lv_obj_set_flex_flow(leftPanel, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(leftPanel, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+    // Upper/middle flex container for giant Gregorian Day Number
+    lv_obj_t* dayWrap = lv_obj_create(leftPanel);
+    resetBoxStyle(dayWrap);
+    lv_obj_set_width(dayWrap, LV_PCT(100));
+    lv_obj_set_flex_grow(dayWrap, 1);
+    lv_obj_set_style_bg_opa(dayWrap, LV_OPA_TRANSP, 0);
+    lv_obj_set_flex_flow(dayWrap, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(dayWrap, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+    char dayBuf[8];
+    snprintf(dayBuf, sizeof(dayBuf), "%d", data.day);
+
+    lv_obj_t* lblDay = lv_label_create(dayWrap);
+    resetBoxStyle(lblDay);
+    lv_obj_set_style_text_font(lblDay, &font_day_230, 0);
+    lv_obj_set_style_text_color(lblDay, leftFg, 0);
+    lv_label_set_text(lblDay, dayBuf);
+
+    // Optional Holiday or Solar Term label
+    String subText;
+    if (data.isHoliday && !data.holidayName.isEmpty()) {
+        subText = data.holidayName;
+    } else if (!data.solarTerm.isEmpty()) {
+        subText = data.solarTerm;
+    }
+
+    lv_obj_t* lblSub = lv_label_create(leftPanel);
+    resetBoxStyle(lblSub);
+    lv_obj_set_width(lblSub, HALF_W - 28);
+    lv_obj_set_style_text_font(lblSub, &font_lunar_34, 0);
+    lv_obj_set_style_text_color(lblSub, leftFg, 0);
+    lv_obj_set_style_text_align(lblSub, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_pad_bottom(lblSub, 10, 0);
+    lv_label_set_long_mode(lblSub, LV_LABEL_LONG_WRAP);
+    if (!subText.isEmpty()) {
+        lv_label_set_text(lblSub, subText.c_str());
+    } else {
+        lv_obj_add_flag(lblSub, LV_OBJ_FLAG_HIDDEN);
+    }
+
+    // Simplified Lunar Date (Month + Day only, e.g., "十一月十五")
+    lv_obj_t* lblLunar = lv_label_create(leftPanel);
+    resetBoxStyle(lblLunar);
+    lv_obj_set_style_text_font(lblLunar, &font_lunar_34, 0);
+    lv_obj_set_style_text_color(lblLunar, leftFg, 0);
+    lv_obj_set_style_text_align(lblLunar, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_text(lblLunar, data.lunarDate.c_str());
+
+    // -------------------------------------------------------------------------
+    // Right Half (400 x 410): Dynamic Bus Route Flexbox (N = 1..5 rows)
+    // -------------------------------------------------------------------------
+    lv_obj_t* rightPanel = lv_obj_create(body);
+    resetBoxStyle(rightPanel);
+    lv_obj_set_size(rightPanel, HALF_W, BODY_H);
+    lv_obj_set_style_bg_color(rightPanel, colWhite, 0);
+    lv_obj_set_style_bg_opa(rightPanel, LV_OPA_COVER, 0);
+    lv_obj_set_flex_flow(rightPanel, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(rightPanel, 0, 0);
+
+    size_t activeIdx[MAX_BUS_SLOTS];
+    size_t activeCount = 0;
+    for (size_t i = 0; i < MAX_BUS_SLOTS; ++i) {
+        if (!data.slots[i].route.isEmpty()) {
+            activeIdx[activeCount++] = i;
+        }
+    }
+
+    for (size_t k = 0; k < activeCount; ++k) {
+        const size_t idx = activeIdx[k];
+        const BusRouteSlot& slot = data.slots[idx];
+        const int etaMin = data.cachedEtas[idx];
+
+        lv_obj_t* row = lv_obj_create(rightPanel);
+        resetBoxStyle(row);
+        lv_obj_set_width(row, LV_PCT(100));
+        lv_obj_set_flex_grow(row, 1);
+        lv_obj_set_style_bg_color(row, colWhite, 0);
+        lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
+        lv_obj_set_style_pad_left(row, 24, 0);
+        lv_obj_set_style_pad_right(row, 24, 0);
+        lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+        // 2px solid #000000 bottom divider on rows 1 .. N-1
+        if (k + 1 < activeCount) {
+            lv_obj_set_style_border_color(row, colBlack, 0);
+            lv_obj_set_style_border_opa(row, LV_OPA_COVER, 0);
+            lv_obj_set_style_border_width(row, 2, 0);
+            lv_obj_set_style_border_side(row, LV_BORDER_SIDE_BOTTOM, 0);
+        }
+
+        // Left Group: Route Number + 10px gap + 1-char stopLabel (bottom-aligned)
+        lv_obj_t* leftGrp = lv_obj_create(row);
+        resetBoxStyle(leftGrp);
+        lv_obj_set_size(leftGrp, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+        lv_obj_set_style_bg_opa(leftGrp, LV_OPA_TRANSP, 0);
+        lv_obj_set_flex_flow(leftGrp, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(leftGrp, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(leftGrp, 10, 0);
+
+        String routeUpper = slot.route;
+        routeUpper.toUpperCase();
+
+        lv_obj_t* lblRoute = lv_label_create(leftGrp);
+        resetBoxStyle(lblRoute);
+        lv_obj_set_style_text_font(lblRoute, &font_route_64, 0);
+        lv_obj_set_style_text_color(lblRoute, colBlack, 0);
+        lv_label_set_text(lblRoute, routeUpper.c_str());
+
+        if (!slot.stopLabel.isEmpty()) {
+            lv_obj_t* lblStop = lv_label_create(leftGrp);
+            resetBoxStyle(lblStop);
+            lv_obj_set_style_text_font(lblStop, &font_stop_34, 0);
+            lv_obj_set_style_text_color(lblStop, colBlack, 0);
+            lv_obj_set_style_pad_bottom(lblStop, 6, 0);
+            lv_label_set_text(lblStop, slot.stopLabel.c_str());
+        }
+
+        // Right Group: ETA (digits or '?') + 8px gap + '分'
+        lv_obj_t* rightGrp = lv_obj_create(row);
+        resetBoxStyle(rightGrp);
+        lv_obj_set_size(rightGrp, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+        lv_obj_set_style_bg_opa(rightGrp, LV_OPA_TRANSP, 0);
+        lv_obj_set_flex_flow(rightGrp, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(rightGrp, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(rightGrp, 8, 0);
+
+        String etaStr = (data.isSleeping || etaMin < 0) ? "?" : String(etaMin);
+
+        lv_obj_t* lblEta = lv_label_create(rightGrp);
+        resetBoxStyle(lblEta);
+        lv_obj_set_style_text_font(lblEta, &font_route_64, 0);
+        lv_obj_set_style_text_color(lblEta, colBlack, 0);
+        lv_label_set_text(lblEta, etaStr.c_str());
+
+        lv_obj_t* lblUnit = lv_label_create(rightGrp);
+        resetBoxStyle(lblUnit);
+        lv_obj_set_style_text_font(lblUnit, &font_stop_34, 0);
+        lv_obj_set_style_text_color(lblUnit, colBlack, 0);
+        lv_obj_set_style_pad_bottom(lblUnit, 6, 0);
+        lv_label_set_text(lblUnit, "分");
+    }
+
+    // Force immediate synchronous LVGL layout + render + flush to e-ink panel
+    lv_obj_update_layout(scr);
+    lv_refr_now(g_disp);
+}
+
+void DisplayUI::hibernate() {
+    display.hibernate();
+}
