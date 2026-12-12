@@ -107,9 +107,9 @@ void setup() {
         } else {
             Serial.println("[Boot] Wi-Fi/NTP sync failed; checking RTC fallback.");
             if (isColdBoot) {
-                Serial.println("[Boot] Cold boot Wi-Fi failed; opening AdminPortal (E1001_Bus_Setup)...");
+                Serial.println("[Boot] Cold boot Wi-Fi failed; opening AdminPortal (E1001_Bus_Setup) for 3 min...");
                 AdminPortal portal;
-                portal.run(configMgr, cfg);
+                portal.run(configMgr, cfg, 180000);
             }
             time(&nowEpoch);
             localtime_r(&nowEpoch, &timeInfo);
@@ -184,7 +184,11 @@ void setup() {
             uiData.cachedEtas[i] = cachedEtas[i];
         }
         displayUI.render(uiData);
-        ++sleepCycles;
+        if (timeSynced) {
+            ++sleepCycles;
+        } else {
+            sleepCycles = 0;
+        }
         esp_sleep_enable_timer_wakeup(ONE_MIN_US);
     } else {
         uiData.isSleeping = true;
@@ -192,7 +196,10 @@ void setup() {
             uiData.cachedEtas[i] = cachedEtas[i];
         }
         displayUI.render(uiData);
-        uint64_t sleepSec = secondsUntilNext0700OrMidnight(timeInfo);
+        uint64_t sleepSec = timeSynced ? secondsUntilNext0700OrMidnight(timeInfo) : 60;
+        if (!timeSynced) {
+            sleepCycles = 0;
+        }
         esp_sleep_enable_timer_wakeup(sleepSec * 1000000ULL);
     }
 

@@ -15,14 +15,16 @@ String htmlEscape(const String& s) {
 }
 } // namespace
 
-void AdminPortal::run(ConfigManager& configMgr, AppConfig& cfg) {
+void AdminPortal::run(ConfigManager& configMgr, AppConfig& cfg, uint32_t timeoutMs) {
     WiFi.mode(WIFI_AP);
     WiFi.softAP(AP_SSID);
 
     WebServer server(80);
     bool saved = false;
+    unsigned long lastActivityMs = millis();
 
     server.on("/", HTTP_GET, [&]() {
+        lastActivityMs = millis();
         String html = F(
             "<!DOCTYPE html><html><head><meta charset='utf-8'>"
             "<meta name='viewport' content='width=device-width,initial-scale=1'>"
@@ -82,6 +84,13 @@ void AdminPortal::run(ConfigManager& configMgr, AppConfig& cfg) {
     server.begin();
     while (!saved) {
         server.handleClient();
+        if (timeoutMs > 0 && (millis() - lastActivityMs >= timeoutMs)) {
+            Serial.println("[AdminPortal] Timed out waiting for setup; continuing...");
+            server.stop();
+            WiFi.softAPdisconnect(true);
+            WiFi.mode(WIFI_OFF);
+            return;
+        }
         delay(10);
     }
     delay(500);
