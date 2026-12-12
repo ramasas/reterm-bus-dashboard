@@ -14,6 +14,7 @@ struct DisplayData {
     bool isHoliday = false;
     bool isSleeping = false;
     bool partialRightPanel = false;
+    int batteryPercent = -1;
     BusRouteSlot slots[MAX_BUS_SLOTS];
     int cachedEtas[MAX_BUS_SLOTS] = {-1, -1, -1, -1, -1};
 };

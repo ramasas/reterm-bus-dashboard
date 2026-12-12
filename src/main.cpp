@@ -52,6 +52,26 @@ uint64_t secondsUntilNext0700OrMidnight(const struct tm& t) {
     // Sleep until next midnight check (24:00:00)
     return static_cast<uint64_t>(24 * 3600 - nowSec);
 }
+
+int readBatteryPercent() {
+    pinMode(BAT_EN_PIN, OUTPUT);
+    digitalWrite(BAT_EN_PIN, HIGH);
+    delay(20);
+    analogReadResolution(12);
+    analogSetPinAttenuation(BAT_ADC_PIN, ADC_11db);
+
+    uint32_t mvSum = 0;
+    for (int i = 0; i < 4; ++i) {
+        mvSum += analogReadMilliVolts(BAT_ADC_PIN);
+        delay(5);
+    }
+    digitalWrite(BAT_EN_PIN, LOW);
+
+    float volts = (mvSum / 4.0f) * 2.0f / 1000.0f;
+    if (volts >= 4.15f) return 100;
+    if (volts <= 3.35f) return 0;
+    return static_cast<int>(((volts - 3.35f) / (4.15f - 3.35f)) * 100.0f + 0.5f);
+}
 } // namespace
 
 void setup() {
@@ -164,6 +184,7 @@ void setup() {
     uiData.solarTerm = lunarInfo.solarTerm;
     uiData.holidayName = holidayName;
     uiData.isHoliday = holiday;
+    uiData.batteryPercent = readBatteryPercent();
     for (size_t i = 0; i < MAX_BUS_SLOTS; ++i) {
         uiData.slots[i] = cfg.slots[i];
     }

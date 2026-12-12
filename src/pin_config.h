@@ -19,6 +19,10 @@
 #define ADMIN_BTN_PIN   4   // KEY1 (Top-left button, GPIO 4) - Hold LOW on boot to enter Wi-Fi/Route Setup Portal
 #define REFRESH_BTN_PIN 3   // KEY0 (Green button, GPIO 3) - RTC-capable GPIO for EXT0 deep-sleep wakeup
 
+// Battery Voltage Monitoring (10k/10k divider on GPIO 1, load switch enable on GPIO 21)
+#define BAT_ADC_PIN 1
+#define BAT_EN_PIN  21
+
 // Display Driver Type (7.5" 800x480 monochrome B/W)
 using DisplayType = GxEPD2_BW<GxEPD2_750_T7, GxEPD2_750_T7::HEIGHT>;
 extern DisplayType display;

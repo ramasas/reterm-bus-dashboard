@@ -30,37 +30,20 @@ const char* weekdayZh(int wday) {
 
 void epdFlushCb(lv_disp_drv_t* drv, const lv_area_t* area, lv_color_t* color_p) {
     display.setRotation(0);
-
-    const int32_t winX = g_partialRightPanel ? HALF_W : area->x1;
-    const int32_t winY = g_partialRightPanel ? HEADER_H : area->y1;
-    const int32_t winW = g_partialRightPanel ? HALF_W : (area->x2 - area->x1 + 1);
-    const int32_t winH = g_partialRightPanel ? BODY_H : (area->y2 - area->y1 + 1);
-
-    if (g_partialRightPanel) {
-        display.setPartialWindow(winX, winY, winW, winH);
-    } else {
-        display.setFullWindow();
-    }
-    display.firstPage();
+    display.setFullWindow();
+    display.fillScreen(GxEPD_WHITE);
 
     const int32_t areaW = area->x2 - area->x1 + 1;
-    const int32_t xStart = (winX > area->x1) ? winX : area->x1;
-    const int32_t yStart = (winY > area->y1) ? winY : area->y1;
-    const int32_t xEnd = ((winX + winW - 1) < area->x2) ? (winX + winW - 1) : area->x2;
-    const int32_t yEnd = ((winY + winH - 1) < area->y2) ? (winY + winH - 1) : area->y2;
-
-    do {
-        display.fillScreen(GxEPD_WHITE);
-        for (int32_t y = yStart; y <= yEnd; ++y) {
-            const lv_color_t* row = color_p + (y - area->y1) * areaW;
-            for (int32_t x = xStart; x <= xEnd; ++x) {
-                if (row[x - area->x1].full == 0) {
-                    display.drawPixel(x, y, GxEPD_BLACK);
-                }
+    for (int32_t y = area->y1; y <= area->y2; ++y) {
+        const lv_color_t* row = color_p + (y - area->y1) * areaW;
+        for (int32_t x = area->x1; x <= area->x2; ++x) {
+            if (row[x - area->x1].full == 0) {
+                display.drawPixel(x, y, GxEPD_BLACK);
             }
         }
-    } while (display.nextPage());
+    }
 
+    display.display(g_partialRightPanel);
     lv_disp_flush_ready(drv);
 }
 
@@ -144,9 +127,67 @@ void DisplayUI::render(const DisplayData& data) {
 
     lv_obj_t* lblWday = lv_label_create(header);
     resetBoxStyle(lblWday);
+    lv_obj_add_flag(lblWday, LV_OBJ_FLAG_IGNORE_LAYOUT);
     lv_obj_set_style_text_font(lblWday, &font_header_32, 0);
     lv_obj_set_style_text_color(lblWday, colWhite, 0);
     lv_label_set_text(lblWday, weekdayZh(data.wday));
+    lv_obj_align(lblWday, LV_ALIGN_CENTER, 0, 0);
+
+    // Right Group: Battery percentage + 1-bit battery level icon
+    lv_obj_t* batGroup = lv_obj_create(header);
+    resetBoxStyle(batGroup);
+    lv_obj_set_size(batGroup, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_style_bg_opa(batGroup, LV_OPA_TRANSP, 0);
+    lv_obj_set_flex_flow(batGroup, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(batGroup, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(batGroup, 10, 0);
+
+    int batPct = data.batteryPercent;
+    if (batPct < 0) batPct = 0;
+    if (batPct > 100) batPct = 100;
+
+    char batBuf[8];
+    snprintf(batBuf, sizeof(batBuf), "%d%%", batPct);
+
+    lv_obj_t* lblBat = lv_label_create(batGroup);
+    resetBoxStyle(lblBat);
+    lv_obj_set_style_text_font(lblBat, &font_header_32, 0);
+    lv_obj_set_style_text_color(lblBat, colWhite, 0);
+    lv_label_set_text(lblBat, batBuf);
+
+    lv_obj_t* batIcon = lv_obj_create(batGroup);
+    resetBoxStyle(batIcon);
+    lv_obj_set_size(batIcon, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_style_bg_opa(batIcon, LV_OPA_TRANSP, 0);
+    lv_obj_set_flex_flow(batIcon, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(batIcon, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(batIcon, 0, 0);
+
+    lv_obj_t* batBody = lv_obj_create(batIcon);
+    resetBoxStyle(batBody);
+    lv_obj_set_size(batBody, 40, 22);
+    lv_obj_set_style_bg_opa(batBody, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_color(batBody, colWhite, 0);
+    lv_obj_set_style_border_opa(batBody, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(batBody, 2, 0);
+    lv_obj_set_style_pad_all(batBody, 3, 0);
+
+    int fillW = (30 * batPct + 50) / 100;
+    if (batPct > 0 && fillW < 2) fillW = 2;
+    if (fillW > 30) fillW = 30;
+    if (fillW > 0) {
+        lv_obj_t* batFill = lv_obj_create(batBody);
+        resetBoxStyle(batFill);
+        lv_obj_set_size(batFill, fillW, 12);
+        lv_obj_set_style_bg_color(batFill, colWhite, 0);
+        lv_obj_set_style_bg_opa(batFill, LV_OPA_COVER, 0);
+    }
+
+    lv_obj_t* batNub = lv_obj_create(batIcon);
+    resetBoxStyle(batNub);
+    lv_obj_set_size(batNub, 4, 10);
+    lv_obj_set_style_bg_color(batNub, colWhite, 0);
+    lv_obj_set_style_bg_opa(batNub, LV_OPA_COVER, 0);
 
     // Public Holiday white divider across left half (x = 0..400) at bottom of header
     if (data.isHoliday) {
