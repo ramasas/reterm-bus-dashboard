@@ -13,6 +13,8 @@
 
 RTC_DATA_ATTR int cachedEtas[MAX_BUS_SLOTS] = {-1, -1, -1, -1, -1};
 RTC_DATA_ATTR uint32_t sleepCycles = 0;
+RTC_DATA_ATTR bool wasSleeping = false;
+RTC_DATA_ATTR int lastFullRefreshYday = -1;
 
 namespace {
 constexpr uint64_t ONE_MIN_US = 60ULL * 1000000ULL;
@@ -79,12 +81,13 @@ void setup() {
     CalendarCache calCache;
     calCache.begin();
 
-    DisplayUI displayUI;
-    displayUI.begin();
-
     esp_sleep_wakeup_cause_t wakeCause = esp_sleep_get_wakeup_cause();
     bool isManualWake = (wakeCause == ESP_SLEEP_WAKEUP_EXT0);
     bool isColdBoot = (wakeCause == ESP_SLEEP_WAKEUP_UNDEFINED);
+    bool isTimerWake = (wakeCause == ESP_SLEEP_WAKEUP_TIMER);
+
+    DisplayUI displayUI;
+    displayUI.begin(isTimerWake);
 
     setenv("TZ", "HKT-8", 1);
     tzset();
@@ -165,6 +168,12 @@ void setup() {
         uiData.slots[i] = cfg.slots[i];
     }
 
+    bool isNewDay = timeSynced && (lastFullRefreshYday != timeInfo.tm_yday);
+    bool isFirstActiveWake = activeUpdate && wasSleeping;
+    bool isHalfHourMark = activeUpdate && timeSynced && (timeInfo.tm_min == 0 || timeInfo.tm_min == 30);
+    bool needFullRefresh = isColdBoot || isManualWake || isNewDay || isFirstActiveWake || isHalfHourMark;
+    uiData.partialRightPanel = !needFullRefresh;
+
     if (activeUpdate) {
         if (needWifi && WiFi.status() == WL_CONNECTED) {
             BusApi busApi;
@@ -184,6 +193,10 @@ void setup() {
             uiData.cachedEtas[i] = cachedEtas[i];
         }
         displayUI.render(uiData);
+        wasSleeping = false;
+        if (needFullRefresh && timeSynced) {
+            lastFullRefreshYday = timeInfo.tm_yday;
+        }
         if (timeSynced) {
             ++sleepCycles;
         } else {
@@ -196,6 +209,10 @@ void setup() {
             uiData.cachedEtas[i] = cachedEtas[i];
         }
         displayUI.render(uiData);
+        wasSleeping = true;
+        if (needFullRefresh && timeSynced) {
+            lastFullRefreshYday = timeInfo.tm_yday;
+        }
         uint64_t sleepSec = timeSynced ? secondsUntilNext0700OrMidnight(timeInfo) : 60;
         if (!timeSynced) {
             sleepCycles = 0;

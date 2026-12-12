@@ -13,13 +13,14 @@ struct DisplayData {
     String holidayName; // Optional TC holiday name, e.g., "聖誕節"
     bool isHoliday = false;
     bool isSleeping = false;
+    bool partialRightPanel = false;
     BusRouteSlot slots[MAX_BUS_SLOTS];
     int cachedEtas[MAX_BUS_SLOTS] = {-1, -1, -1, -1, -1};
 };
 
 class DisplayUI {
 public:
-    void begin();
+    void begin(bool isTimerWake = false);
     void render(const DisplayData& data);
     void hibernate();
 };

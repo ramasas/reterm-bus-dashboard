@@ -18,6 +18,7 @@ lv_disp_draw_buf_t g_drawBuf;
 lv_disp_drv_t g_dispDrv;
 lv_disp_t* g_disp = nullptr;
 lv_color_t* g_frameBuf = nullptr;
+bool g_partialRightPanel = false;
 
 const char* weekdayZh(int wday) {
     static const char* kDays[7] = {
@@ -29,15 +30,30 @@ const char* weekdayZh(int wday) {
 
 void epdFlushCb(lv_disp_drv_t* drv, const lv_area_t* area, lv_color_t* color_p) {
     display.setRotation(0);
-    display.setFullWindow();
+
+    const int32_t winX = g_partialRightPanel ? HALF_W : area->x1;
+    const int32_t winY = g_partialRightPanel ? HEADER_H : area->y1;
+    const int32_t winW = g_partialRightPanel ? HALF_W : (area->x2 - area->x1 + 1);
+    const int32_t winH = g_partialRightPanel ? BODY_H : (area->y2 - area->y1 + 1);
+
+    if (g_partialRightPanel) {
+        display.setPartialWindow(winX, winY, winW, winH);
+    } else {
+        display.setFullWindow();
+    }
     display.firstPage();
 
     const int32_t areaW = area->x2 - area->x1 + 1;
+    const int32_t xStart = (winX > area->x1) ? winX : area->x1;
+    const int32_t yStart = (winY > area->y1) ? winY : area->y1;
+    const int32_t xEnd = ((winX + winW - 1) < area->x2) ? (winX + winW - 1) : area->x2;
+    const int32_t yEnd = ((winY + winH - 1) < area->y2) ? (winY + winH - 1) : area->y2;
+
     do {
         display.fillScreen(GxEPD_WHITE);
-        for (int32_t y = area->y1; y <= area->y2; ++y) {
+        for (int32_t y = yStart; y <= yEnd; ++y) {
             const lv_color_t* row = color_p + (y - area->y1) * areaW;
-            for (int32_t x = area->x1; x <= area->x2; ++x) {
+            for (int32_t x = xStart; x <= xEnd; ++x) {
                 if (row[x - area->x1].full == 0) {
                     display.drawPixel(x, y, GxEPD_BLACK);
                 }
@@ -57,9 +73,9 @@ void resetBoxStyle(lv_obj_t* obj) {
 }
 } // namespace
 
-void DisplayUI::begin() {
+void DisplayUI::begin(bool isTimerWake) {
     SPI.begin(EPD_SCK, -1, EPD_MOSI, EPD_CS);
-    display.init(115200, true, 2, false);
+    display.init(115200, !isTimerWake, 2, false);
 
     if (g_disp != nullptr) {
         return;
@@ -90,6 +106,7 @@ void DisplayUI::render(const DisplayData& data) {
     if (!g_disp || !g_frameBuf) {
         return;
     }
+    g_partialRightPanel = data.partialRightPanel;
 
     const lv_color_t colBlack = lv_color_black();
     const lv_color_t colWhite = lv_color_white();
