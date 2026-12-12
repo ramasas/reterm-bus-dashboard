@@ -139,7 +139,7 @@ void DisplayUI::render(const DisplayData& data) {
     lv_obj_set_size(batGroup, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_style_bg_opa(batGroup, LV_OPA_TRANSP, 0);
     lv_obj_set_flex_flow(batGroup, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(batGroup, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_flex_align(batGroup, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(batGroup, 10, 0);
 
     int batPct = data.batteryPercent;
