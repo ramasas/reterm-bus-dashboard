@@ -304,6 +304,7 @@ void DisplayUI::render(const DisplayData& data) {
         const size_t idx = activeIdx[k];
         const BusRouteSlot& slot = data.slots[idx];
         const int etaMin = data.cachedEtas[idx];
+        const int nextEtaMin = data.cachedNextEtas[idx];
 
         lv_obj_t* row = lv_obj_create(rightPanel);
         resetBoxStyle(row);
@@ -311,10 +312,10 @@ void DisplayUI::render(const DisplayData& data) {
         lv_obj_set_flex_grow(row, 1);
         lv_obj_set_style_bg_color(row, colWhite, 0);
         lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
-        lv_obj_set_style_pad_left(row, 24, 0);
-        lv_obj_set_style_pad_right(row, 24, 0);
+        lv_obj_set_style_pad_left(row, 14, 0);
+        lv_obj_set_style_pad_right(row, 14, 0);
         lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-        lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
         // 2px solid #000000 bottom divider on rows 1 .. N-1
         if (k + 1 < activeCount) {
@@ -324,14 +325,14 @@ void DisplayUI::render(const DisplayData& data) {
             lv_obj_set_style_border_side(row, LV_BORDER_SIDE_BOTTOM, 0);
         }
 
-        // Left Group: Route Number + 10px gap + 1-char stopLabel (bottom-aligned)
+        // Column 1 (186px): Route Number + 6px gap + 1-char stopLabel (bottom-aligned)
         lv_obj_t* leftGrp = lv_obj_create(row);
         resetBoxStyle(leftGrp);
-        lv_obj_set_size(leftGrp, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+        lv_obj_set_size(leftGrp, 186, LV_SIZE_CONTENT);
         lv_obj_set_style_bg_opa(leftGrp, LV_OPA_TRANSP, 0);
         lv_obj_set_flex_flow(leftGrp, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(leftGrp, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER);
-        lv_obj_set_style_pad_column(leftGrp, 10, 0);
+        lv_obj_set_style_pad_column(leftGrp, 6, 0);
 
         String routeUpper = slot.route;
         routeUpper.toUpperCase();
@@ -351,29 +352,45 @@ void DisplayUI::render(const DisplayData& data) {
             lv_label_set_text(lblStop, slot.stopLabel.c_str());
         }
 
-        // Right Group: ETA (digits or '?') + 8px gap + '分'
-        lv_obj_t* rightGrp = lv_obj_create(row);
-        resetBoxStyle(rightGrp);
-        lv_obj_set_size(rightGrp, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-        lv_obj_set_style_bg_opa(rightGrp, LV_OPA_TRANSP, 0);
-        lv_obj_set_flex_flow(rightGrp, LV_FLEX_FLOW_ROW);
-        lv_obj_set_flex_align(rightGrp, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER);
-        lv_obj_set_style_pad_column(rightGrp, 8, 0);
+        // Column 2 (120px): Major ETA (digits or '?') + 4px gap + '分'
+        lv_obj_t* centerGrp = lv_obj_create(row);
+        resetBoxStyle(centerGrp);
+        lv_obj_set_size(centerGrp, 120, LV_SIZE_CONTENT);
+        lv_obj_set_style_bg_opa(centerGrp, LV_OPA_TRANSP, 0);
+        lv_obj_set_flex_flow(centerGrp, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(centerGrp, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(centerGrp, 4, 0);
 
         String etaStr = (data.isSleeping || etaMin < 0) ? "?" : String(etaMin);
 
-        lv_obj_t* lblEta = lv_label_create(rightGrp);
+        lv_obj_t* lblEta = lv_label_create(centerGrp);
         resetBoxStyle(lblEta);
         lv_obj_set_style_text_font(lblEta, &font_route_64, 0);
         lv_obj_set_style_text_color(lblEta, colBlack, 0);
         lv_label_set_text(lblEta, etaStr.c_str());
 
-        lv_obj_t* lblUnit = lv_label_create(rightGrp);
+        lv_obj_t* lblUnit = lv_label_create(centerGrp);
         resetBoxStyle(lblUnit);
         lv_obj_set_style_text_font(lblUnit, &font_stop_34, 0);
         lv_obj_set_style_text_color(lblUnit, colBlack, 0);
         lv_obj_set_style_pad_bottom(lblUnit, 6, 0);
         lv_label_set_text(lblUnit, "分");
+
+        // Column 3 (66px): Next bus arrival in minutes (smaller font, right-aligned)
+        lv_obj_t* rightCol = lv_obj_create(row);
+        resetBoxStyle(rightCol);
+        lv_obj_set_size(rightCol, 66, LV_SIZE_CONTENT);
+        lv_obj_set_style_bg_opa(rightCol, LV_OPA_TRANSP, 0);
+        lv_obj_set_flex_flow(rightCol, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(rightCol, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+        String nextEtaStr = (data.isSleeping || nextEtaMin < 0) ? "-" : (String(nextEtaMin) + "m");
+
+        lv_obj_t* lblNextEta = lv_label_create(rightCol);
+        resetBoxStyle(lblNextEta);
+        lv_obj_set_style_text_font(lblNextEta, &lv_font_montserrat_24, 0);
+        lv_obj_set_style_text_color(lblNextEta, colBlack, 0);
+        lv_label_set_text(lblNextEta, nextEtaStr.c_str());
     }
 
     // Force immediate synchronous LVGL layout + render + flush to e-ink panel

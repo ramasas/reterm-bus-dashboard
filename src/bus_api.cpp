@@ -87,11 +87,17 @@ BusEtaResult BusApi::fetchEta(const BusRouteSlot& slot, time_t nowEpoch) {
         if (parseIso8601Hkt(etaStr, etaEpoch)) {
             int diffMin = static_cast<int>((etaEpoch - nowEpoch) / 60);
             if (diffMin < 0) diffMin = 0;
-            result.valid = true;
-            result.etaMinutes = diffMin;
-            Serial.printf("[BusApi] %s %s (%s) -> %d min (eta=%s)\n",
-                          slot.operatorCode.c_str(), routeUpper.c_str(), stopUpper.c_str(), diffMin, etaStr);
-            break;
+            if (!result.valid) {
+                result.valid = true;
+                result.etaMinutes = diffMin;
+                Serial.printf("[BusApi] %s %s (%s) -> %d min (eta=%s)\n",
+                              slot.operatorCode.c_str(), routeUpper.c_str(), stopUpper.c_str(), diffMin, etaStr);
+            } else {
+                result.nextEtaMinutes = diffMin;
+                Serial.printf("[BusApi] %s %s (%s) next -> %d min (eta=%s)\n",
+                              slot.operatorCode.c_str(), routeUpper.c_str(), stopUpper.c_str(), diffMin, etaStr);
+                break;
+            }
         }
     }
 

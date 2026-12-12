@@ -12,6 +12,7 @@
 #include "pin_config.h"
 
 RTC_DATA_ATTR int cachedEtas[MAX_BUS_SLOTS] = {-1, -1, -1, -1, -1};
+RTC_DATA_ATTR int cachedNextEtas[MAX_BUS_SLOTS] = {-1, -1, -1, -1, -1};
 RTC_DATA_ATTR uint32_t sleepCycles = 0;
 RTC_DATA_ATTR bool wasSleeping = false;
 RTC_DATA_ATTR int lastFullRefreshYday = -1;
@@ -201,17 +202,22 @@ void setup() {
             for (size_t i = 0; i < MAX_BUS_SLOTS; ++i) {
                 BusEtaResult res = busApi.fetchEta(cfg.slots[i], nowEpoch);
                 cachedEtas[i] = res.valid ? res.etaMinutes : -1;
+                cachedNextEtas[i] = res.valid ? res.nextEtaMinutes : -1;
             }
         } else {
             for (size_t i = 0; i < MAX_BUS_SLOTS; ++i) {
                 if (cachedEtas[i] > 0) {
                     cachedEtas[i] -= 1;
                 }
+                if (cachedNextEtas[i] > 0) {
+                    cachedNextEtas[i] -= 1;
+                }
             }
         }
         uiData.isSleeping = false;
         for (size_t i = 0; i < MAX_BUS_SLOTS; ++i) {
             uiData.cachedEtas[i] = cachedEtas[i];
+            uiData.cachedNextEtas[i] = cachedNextEtas[i];
         }
         displayUI.render(uiData);
         wasSleeping = false;
@@ -228,6 +234,7 @@ void setup() {
         uiData.isSleeping = true;
         for (size_t i = 0; i < MAX_BUS_SLOTS; ++i) {
             uiData.cachedEtas[i] = cachedEtas[i];
+            uiData.cachedNextEtas[i] = cachedNextEtas[i];
         }
         displayUI.render(uiData);
         wasSleeping = true;

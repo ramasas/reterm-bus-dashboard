@@ -17,6 +17,7 @@ struct DisplayData {
     int batteryPercent = -1;
     BusRouteSlot slots[MAX_BUS_SLOTS];
     int cachedEtas[MAX_BUS_SLOTS] = {-1, -1, -1, -1, -1};
+    int cachedNextEtas[MAX_BUS_SLOTS] = {-1, -1, -1, -1, -1};
 };
 
 class DisplayUI {
