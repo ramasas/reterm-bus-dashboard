@@ -15,6 +15,9 @@ struct DisplayData {
     bool isSleeping = false;
     bool partialRightPanel = false;
     int batteryPercent = -1;
+    bool hasEnvData = false;
+    float temperatureC = 0.0f;
+    float humidityPct = 0.0f;
     BusRouteSlot slots[MAX_BUS_SLOTS];
     int cachedEtas[MAX_BUS_SLOTS] = {-1, -1, -1, -1, -1};
     int cachedNextEtas[MAX_BUS_SLOTS] = {-1, -1, -1, -1, -1};

@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <WiFi.h>
+#include <Wire.h>
 #include <driver/rtc_io.h>
 #include <esp_sleep.h>
 #include <ctime>
@@ -72,6 +73,46 @@ int readBatteryPercent() {
     if (volts >= 4.15f) return 100;
     if (volts <= 3.35f) return 0;
     return static_cast<int>(((volts - 3.35f) / (4.15f - 3.35f)) * 100.0f + 0.5f);
+}
+
+uint8_t sht40Crc8(const uint8_t* data, size_t len) {
+    uint8_t crc = 0xFF;
+    for (size_t i = 0; i < len; ++i) {
+        crc ^= data[i];
+        for (int b = 0; b < 8; ++b) {
+            crc = (crc & 0x80) ? static_cast<uint8_t>((crc << 1) ^ 0x31) : static_cast<uint8_t>(crc << 1);
+        }
+    }
+    return crc;
+}
+
+bool readSht40(float& outTempC, float& outHumidityPct) {
+    Wire.begin(SHT40_SDA_PIN, SHT40_SCL_PIN);
+    Wire.beginTransmission(SHT40_I2C_ADDR);
+    Wire.write(0xFD); // High-precision measurement
+    if (Wire.endTransmission() != 0) {
+        return false;
+    }
+    delay(12);
+
+    if (Wire.requestFrom(static_cast<uint8_t>(SHT40_I2C_ADDR), static_cast<uint8_t>(6)) != 6) {
+        return false;
+    }
+    uint8_t buf[6];
+    for (int i = 0; i < 6; ++i) {
+        buf[i] = static_cast<uint8_t>(Wire.read());
+    }
+    if (sht40Crc8(buf, 2) != buf[2] || sht40Crc8(buf + 3, 2) != buf[5]) {
+        return false;
+    }
+
+    uint16_t tRaw = (static_cast<uint16_t>(buf[0]) << 8) | buf[1];
+    uint16_t rhRaw = (static_cast<uint16_t>(buf[3]) << 8) | buf[4];
+    outTempC = -45.0f + 175.0f * (static_cast<float>(tRaw) / 65535.0f);
+    outHumidityPct = -6.0f + 125.0f * (static_cast<float>(rhRaw) / 65535.0f);
+    if (outHumidityPct < 0.0f) outHumidityPct = 0.0f;
+    if (outHumidityPct > 100.0f) outHumidityPct = 100.0f;
+    return true;
 }
 } // namespace
 
@@ -186,6 +227,12 @@ void setup() {
     uiData.holidayName = holidayName;
     uiData.isHoliday = holiday;
     uiData.batteryPercent = readBatteryPercent();
+    uiData.hasEnvData = readSht40(uiData.temperatureC, uiData.humidityPct);
+    if (uiData.hasEnvData) {
+        Serial.printf("[Env] temp=%.1fC hum=%.0f%%\n", uiData.temperatureC, uiData.humidityPct);
+    } else {
+        Serial.println("[Env] SHT40 read failed.");
+    }
     for (size_t i = 0; i < MAX_BUS_SLOTS; ++i) {
         uiData.slots[i] = cfg.slots[i];
     }

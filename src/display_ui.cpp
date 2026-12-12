@@ -125,13 +125,20 @@ void DisplayUI::render(const DisplayData& data) {
     lv_obj_set_style_text_color(lblYm, colWhite, 0);
     lv_label_set_text(lblYm, ymBuf);
 
-    lv_obj_t* lblWday = lv_label_create(header);
-    resetBoxStyle(lblWday);
-    lv_obj_add_flag(lblWday, LV_OBJ_FLAG_IGNORE_LAYOUT);
-    lv_obj_set_style_text_font(lblWday, &font_header_32, 0);
-    lv_obj_set_style_text_color(lblWday, colWhite, 0);
-    lv_label_set_text(lblWday, weekdayZh(data.wday));
-    lv_obj_align(lblWday, LV_ALIGN_CENTER, 0, 0);
+    char envBuf[32];
+    if (data.hasEnvData) {
+        snprintf(envBuf, sizeof(envBuf), "%.1f°C  %.0f%%", data.temperatureC, data.humidityPct);
+    } else {
+        snprintf(envBuf, sizeof(envBuf), "--°C  --%%");
+    }
+
+    lv_obj_t* lblEnv = lv_label_create(header);
+    resetBoxStyle(lblEnv);
+    lv_obj_add_flag(lblEnv, LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_set_style_text_font(lblEnv, &lv_font_montserrat_32, 0);
+    lv_obj_set_style_text_color(lblEnv, colWhite, 0);
+    lv_label_set_text(lblEnv, envBuf);
+    lv_obj_align(lblEnv, LV_ALIGN_CENTER, 0, 0);
 
     // Right Group: Battery percentage + 1-bit battery level icon
     lv_obj_t* batGroup = lv_obj_create(header);
@@ -189,8 +196,10 @@ void DisplayUI::render(const DisplayData& data) {
     lv_obj_set_style_bg_color(batNub, colWhite, 0);
     lv_obj_set_style_bg_opa(batNub, LV_OPA_COVER, 0);
 
-    // Public Holiday white divider across left half (x = 0..400) at bottom of header
-    if (data.isHoliday) {
+    const bool invertLeft = data.isHoliday || (data.wday == 0);
+
+    // Public Holiday / Sunday white divider across left half (x = 0..400) at bottom of header
+    if (invertLeft) {
         lv_obj_t* holDiv = lv_obj_create(header);
         resetBoxStyle(holDiv);
         lv_obj_add_flag(holDiv, LV_OBJ_FLAG_IGNORE_LAYOUT);
@@ -214,8 +223,8 @@ void DisplayUI::render(const DisplayData& data) {
     // -------------------------------------------------------------------------
     // Left Half (400 x 410): Date, Holiday/Solar Term & Simplified Lunar Panel
     // -------------------------------------------------------------------------
-    const lv_color_t leftBg = data.isHoliday ? colBlack : colWhite;
-    const lv_color_t leftFg = data.isHoliday ? colWhite : colBlack;
+    const lv_color_t leftBg = invertLeft ? colBlack : colWhite;
+    const lv_color_t leftFg = invertLeft ? colWhite : colBlack;
 
     lv_obj_t* leftPanel = lv_obj_create(body);
     resetBoxStyle(leftPanel);
@@ -226,30 +235,48 @@ void DisplayUI::render(const DisplayData& data) {
     lv_obj_set_style_border_opa(leftPanel, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(leftPanel, 3, 0);
     lv_obj_set_style_border_side(leftPanel, LV_BORDER_SIDE_RIGHT, 0);
-    lv_obj_set_style_pad_top(leftPanel, 12, 0);
-    lv_obj_set_style_pad_bottom(leftPanel, 24, 0);
+    lv_obj_set_style_pad_top(leftPanel, 0, 0);
+    lv_obj_set_style_pad_bottom(leftPanel, 20, 0);
     lv_obj_set_style_pad_left(leftPanel, 12, 0);
     lv_obj_set_style_pad_right(leftPanel, 12, 0);
     lv_obj_set_flex_flow(leftPanel, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(leftPanel, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_flex_align(leftPanel, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(leftPanel, 0, 0);
 
-    // Upper/middle flex container for giant Gregorian Day Number
-    lv_obj_t* dayWrap = lv_obj_create(leftPanel);
-    resetBoxStyle(dayWrap);
-    lv_obj_set_width(dayWrap, LV_PCT(100));
-    lv_obj_set_flex_grow(dayWrap, 1);
-    lv_obj_set_style_bg_opa(dayWrap, LV_OPA_TRANSP, 0);
-    lv_obj_set_flex_flow(dayWrap, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(dayWrap, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    // Top flex spacer: centers Weekday vertically between top bar and date
+    lv_obj_t* wdayWrap = lv_obj_create(leftPanel);
+    resetBoxStyle(wdayWrap);
+    lv_obj_set_width(wdayWrap, LV_PCT(100));
+    lv_obj_set_flex_grow(wdayWrap, 1);
+    lv_obj_set_style_bg_opa(wdayWrap, LV_OPA_TRANSP, 0);
+    lv_obj_set_flex_flow(wdayWrap, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(wdayWrap, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+    lv_obj_t* lblWday = lv_label_create(wdayWrap);
+    resetBoxStyle(lblWday);
+    lv_obj_set_style_text_font(lblWday, &font_lunar_34, 0);
+    lv_obj_set_style_text_color(lblWday, leftFg, 0);
+    lv_obj_set_style_text_align(lblWday, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_text(lblWday, weekdayZh(data.wday));
 
     char dayBuf[8];
     snprintf(dayBuf, sizeof(dayBuf), "%d", data.day);
 
-    lv_obj_t* lblDay = lv_label_create(dayWrap);
+    lv_obj_t* lblDay = lv_label_create(leftPanel);
     resetBoxStyle(lblDay);
     lv_obj_set_style_text_font(lblDay, &font_day_230, 0);
     lv_obj_set_style_text_color(lblDay, leftFg, 0);
     lv_label_set_text(lblDay, dayBuf);
+
+    // Bottom flex container for Holiday/Solar Term and Lunar Date
+    lv_obj_t* bottomWrap = lv_obj_create(leftPanel);
+    resetBoxStyle(bottomWrap);
+    lv_obj_set_width(bottomWrap, LV_PCT(100));
+    lv_obj_set_flex_grow(bottomWrap, 1);
+    lv_obj_set_style_bg_opa(bottomWrap, LV_OPA_TRANSP, 0);
+    lv_obj_set_flex_flow(bottomWrap, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(bottomWrap, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(bottomWrap, 8, 0);
 
     // Optional Holiday or Solar Term label
     String subText;
@@ -259,13 +286,12 @@ void DisplayUI::render(const DisplayData& data) {
         subText = data.solarTerm;
     }
 
-    lv_obj_t* lblSub = lv_label_create(leftPanel);
+    lv_obj_t* lblSub = lv_label_create(bottomWrap);
     resetBoxStyle(lblSub);
     lv_obj_set_width(lblSub, HALF_W - 28);
     lv_obj_set_style_text_font(lblSub, &font_lunar_34, 0);
     lv_obj_set_style_text_color(lblSub, leftFg, 0);
     lv_obj_set_style_text_align(lblSub, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_pad_bottom(lblSub, 10, 0);
     lv_label_set_long_mode(lblSub, LV_LABEL_LONG_WRAP);
     if (!subText.isEmpty()) {
         lv_label_set_text(lblSub, subText.c_str());
@@ -274,7 +300,7 @@ void DisplayUI::render(const DisplayData& data) {
     }
 
     // Simplified Lunar Date (Month + Day only, e.g., "十一月十五")
-    lv_obj_t* lblLunar = lv_label_create(leftPanel);
+    lv_obj_t* lblLunar = lv_label_create(bottomWrap);
     resetBoxStyle(lblLunar);
     lv_obj_set_style_text_font(lblLunar, &font_lunar_34, 0);
     lv_obj_set_style_text_color(lblLunar, leftFg, 0);

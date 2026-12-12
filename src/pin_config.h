@@ -23,6 +23,11 @@
 #define BAT_ADC_PIN 1
 #define BAT_EN_PIN  21
 
+// Built-in Temperature & Humidity Sensor (Sensirion SHT40 on internal I2C)
+#define SHT40_SDA_PIN  19
+#define SHT40_SCL_PIN  20
+#define SHT40_I2C_ADDR 0x44
+
 // Display Driver Type (7.5" 800x480 monochrome B/W)
 using DisplayType = GxEPD2_BW<GxEPD2_750_T7, GxEPD2_750_T7::HEIGHT>;
 extern DisplayType display;
