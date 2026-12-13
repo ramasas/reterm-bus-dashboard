@@ -198,17 +198,6 @@ void DisplayUI::render(const DisplayData& data) {
 
     const bool invertLeft = data.isHoliday || (data.wday == 0);
 
-    // Public Holiday / Sunday white divider across left half (x = 0..400) at bottom of header
-    if (invertLeft) {
-        lv_obj_t* holDiv = lv_obj_create(header);
-        resetBoxStyle(holDiv);
-        lv_obj_add_flag(holDiv, LV_OBJ_FLAG_IGNORE_LAYOUT);
-        lv_obj_set_size(holDiv, HALF_W, 3);
-        lv_obj_set_pos(holDiv, 0, HEADER_H - 3);
-        lv_obj_set_style_bg_color(holDiv, colWhite, 0);
-        lv_obj_set_style_bg_opa(holDiv, LV_OPA_COVER, 0);
-    }
-
     // =========================================================================
     // B. Main Body Split (800 x 410, 50/50 horizontal row)
     // =========================================================================
@@ -420,6 +409,16 @@ void DisplayUI::render(const DisplayData& data) {
     }
 
     // Force immediate synchronous LVGL layout + render + flush to e-ink panel
+    if (invertLeft) {
+        lv_obj_t* holDiv = lv_obj_create(scr);
+        resetBoxStyle(holDiv);
+        lv_obj_add_flag(holDiv, LV_OBJ_FLAG_IGNORE_LAYOUT);
+        lv_obj_set_size(holDiv, HALF_W, 3);
+        lv_obj_set_pos(holDiv, 0, HEADER_H - 3);
+        lv_obj_set_style_bg_color(holDiv, colWhite, 0);
+        lv_obj_set_style_bg_opa(holDiv, LV_OPA_COVER, 0);
+    }
+
     lv_obj_update_layout(scr);
     lv_refr_now(g_disp);
 }
